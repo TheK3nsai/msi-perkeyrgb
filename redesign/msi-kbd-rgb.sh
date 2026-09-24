@@ -31,8 +31,16 @@ idVendor="1038"
 idProduct="113a"
 model="GS75"                                # GS76 Stealth uses the GS75 keymap
 conf="/etc/msi-kbd-rgb.conf"
+disabled="/etc/msi-kbd-rgb.disabled"        # kill switch: present = zero HID writes
 claim="/run/msi-kbd-rgb.claimed"            # tmpfs: auto-clears each boot
 settle="${MSI_KBD_SETTLE:-5}"               # seconds for the controller to become write-ready
+
+# Kill switch, checked before the claim and before any device access, so boot
+# (udev) and resume (system-sleep hook) both stay hands-off while it exists.
+if [ -e "$disabled" ]; then
+    echo "msi-kbd-rgb: disabled by $disabled; not touching the controller" >&2
+    exit 0
+fi
 
 # Desired color: 6 hex digits from the conf file, else default lavender.
 color="cba6f7"

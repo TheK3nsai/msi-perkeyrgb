@@ -1,5 +1,11 @@
 # MSI GS76 keyboard backlight — consolidated, brick-safe redesign
 
+**2026-09-24: dormant. The backlight fix is not in this write path.** The keys
+were dark because USB 2.0 hardware LPM makes the KLC blank its LEDs. The udev
+rule now turns LPM off, and the lighting is the controller's onboard profile, with
+the `/etc/msi-kbd-rgb.disabled` kill switch keeping every write below off.
+Details: gentoo-config `GOTCHAS.md` ("Keys dark after boot").
+
 **Status:** INSTALLED 2026-07-12; **revised to ONE-STRIKE 2026-07-13** — the
 first reboot check failed (controller was already half-wedged; it hard-wedged
 under the bounded 3-attempt retry). The script now makes exactly one programming

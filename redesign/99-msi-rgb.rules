@@ -1,5 +1,12 @@
 # MSI GS76 Stealth — SteelSeries KLC per-key RGB keyboard (USB 1038:113a)
 
+# THE BACKLIGHT FIX: keep USB 2.0 hardware LPM off for the KLC. It reports bcdUSB
+# 2.01, so the kernel enables L1 link sleep, and the controller blanks its LEDs
+# while the link sleeps (L1 exits are also the prime suspect for the -71 write
+# failures). GOTCHAS "Keys dark after boot". Runs on the USB device add, which
+# udev finishes before the child hidraw add.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1038", ATTR{idProduct}=="113a", TEST=="power/usb2_hardware_lpm", ATTR{power/usb2_hardware_lpm}="0"
+
 # Permissions on the keyboard's hidraw nodes so the backlight tool can open them.
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1038", ATTRS{idProduct}=="113a", MODE="0666"
 
