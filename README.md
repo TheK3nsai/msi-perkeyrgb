@@ -96,37 +96,18 @@ msi-perkeyrgb --model <MSI model> -c <path to your configuration file>
 The configuration file allows you to set individual key configurations. It can have any extension. See the [dedicated wiki page](https://github.com/Askannz/msi-perkeyrgb/wiki/Configuration-file-guide) for its syntax and examples.
 
 
-GS76 Stealth (1038:113a) patches
+GS76 Stealth (1038:113a) notes
 ----------
 
-This fork includes the following fixes for the MSI GS76 Stealth 11UG (USB ID `1038:113a`):
+> **Status (2026-09-24): write path dormant.** See [`redesign/README.md`](redesign/README.md) for current architecture and safety rules. The root `99-msi-rgb.rules`, `msi-perkeyrgb.service`, `set-rgb.sh`, `set-rgb-direct.py`, and `archive/hardware_probes/` scripts are **retired legacy artifacts** — do not install or run them.
 
-* **HIDAPI libusb backend** : Both the main `msi-perkeyrgb` command and the direct script now use `libhidapi-libusb` instead of `libhidapi-hidraw`. The hidraw ioctl path (`HIDIOCSFEATURE`) handles multi-packet USB control transfers poorly on full-speed devices — the SteelSeries KLC sends 524-byte feature reports that require ~9 USB packets, and the hidraw path intermittently returns `EPROTO` which cascades into crashing the USB device off the bus entirely.
-* **64-bit ctypes fix** : `hidapi_types.py` line 28 — changed `ct.c_int` to `ct.c_size_t` for `hid_send_feature_report` size parameter (truncation on 64-bit systems caused silent failures).
-* **Direct script** (`set-rgb-direct.py`) : Standalone RGB setter using HIDAPI libusb with per-packet retries (5 attempts, 1s retry delay) and 350ms inter-command delay to avoid overwhelming the USB controller.
-* **Systemd service** (`msi-perkeyrgb.service`) : oneshot service with retry wrapper for boot persistence.
-* **udev integration** (`99-msi-rgb.rules`) : Sets hidraw permissions to `0666` and triggers the systemd service automatically when the SteelSeries KLC device appears.
+Key findings on the SteelSeries KLC controller (`1038:113a`):
 
-### Systemd setup
-
-```
-sudo cp 99-msi-rgb.rules /etc/udev/rules.d/
-sudo cp msi-perkeyrgb.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo udevadm control --reload-rules
-sudo systemctl enable msi-perkeyrgb.service
-```
-
-### Manual usage (direct script)
-
-```
-sudo python3 set-rgb-direct.py cba6f7
-```
-
-### Known issues
-
-* The SteelSeries KLC USB controller (`1038:113a`) is fragile — if too many HID transfers fail in rapid succession, the device crashes off the USB bus. Only a reboot recovers it. The libusb backend and retry logic mitigate this, but do not eliminate it entirely.
-* The `--model GS75` keymap is used for the GS76 (same keyboard layout).
+* **Root cause of dark keys:** USB 2.0 hardware LPM blanks the LEDs. Disabling LPM via udev keeps the controller's onboard lighting active without programming HID feature reports on boot; `/etc/msi-kbd-rgb.disabled` keeps the write path off.
+* **Why legacy retry scripts are retired:** Repeated failed HID feature reports (especially `set-rgb.sh` × `set-rgb-direct.py` retry loops or raw `hidraw` `HIDIOCSFEATURE` probes) can **hard-wedge the embedded controller** across reboots, requiring an AC unplug and physical Battery Reset Hole pinhole reset.
+* **64-bit ctypes fix:** `hidapi_types.py` uses `ct.c_size_t` for `hid_send_feature_report` buffer length, and `msi_perkeyrgb/main.py` explicitly closes the HID handle on exit and skips opening USB when no action flag is passed.
+* **Keymap:** `--model GS75` matches the GS76 keyboard layout.
+* **Safe offline tests:** run `python3 -B -m unittest discover -s tests` (never sends USB/HID traffic).
 
 
 How does it work, and credits

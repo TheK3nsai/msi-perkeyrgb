@@ -122,12 +122,20 @@ def try_device(hidraw_path, r, g, b):
 
 
 def main():
+    if os.path.exists("/etc/msi-kbd-rgb.disabled"):
+        sys.exit("Refusing: /etc/msi-kbd-rgb.disabled kill switch is present.")
+    if "--allow-hardware-write" not in sys.argv[1:]:
+        sys.exit(
+            "Refusing: legacy raw hidraw probe can hard-wedge USB 1038:113a.\n"
+            "Pass --allow-hardware-write explicitly only for supervised hardware debugging."
+        )
+
     # Bright white - if anything works, we'll see it
     r, g, b = 0xFF, 0xFF, 0xFF
-
-    if len(sys.argv) > 1:
+    positional = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if positional:
         # Allow specifying color
-        color = sys.argv[1].lstrip('#')
+        color = positional[0].lstrip('#')
         r = int(color[0:2], 16)
         g = int(color[2:4], 16)
         b = int(color[4:6], 16)

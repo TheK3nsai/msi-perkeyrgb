@@ -74,6 +74,10 @@ def main():
 
         else:
 
+            if not (args.disable or args.preset or args.config or args.steady):
+                print("Nothing to do ! Please specify a preset, steady, or a config file.")
+                return
+
             # Loading keymap
             msi_keymap = MSI_Keyboard.get_model_keymap(msi_model)
 
