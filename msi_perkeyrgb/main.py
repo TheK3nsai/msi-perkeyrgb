@@ -81,6 +81,32 @@ def main():
             # Loading keymap
             msi_keymap = MSI_Keyboard.get_model_keymap(msi_model)
 
+            # Validate action inputs BEFORE opening the USB HID device so
+            # malformed arguments never detach/reattach the kernel driver.
+            preset = None
+            colors_map = None
+            warnings = []
+            if args.disable:
+                pass
+            elif args.preset:
+                try:
+                    preset = parse_preset(args.preset, msi_presets)
+                except UnknownPresetError:
+                    print("Preset %s not found for model %s. Use --list-presets for available options" % (args.preset, msi_model))
+                    sys.exit(1)
+            elif args.config:
+                try:
+                    colors_map, warnings = load_config(args.config, msi_keymap)
+                except ConfigError as e:
+                    print("Error reading config file : %s" % str(e))
+                    sys.exit(1)
+            elif args.steady:
+                try:
+                    colors_map, warnings = load_steady(args.steady, msi_keymap)
+                except ConfigError as e:
+                    print("Error preparing steady color : %s" % str(e))
+                    sys.exit(1)
+
             # Loading keyboard
             try:
                 kb = MSI_Keyboard(usb_id, msi_keymap, msi_presets)
@@ -98,49 +124,20 @@ def main():
                 sys.exit(1)
 
             try:
-                # If user has requested disabling
                 if args.disable:
                     kb.set_color_all([0, 0, 0])
                     kb.refresh()
-
-                # If user has requested a preset
                 elif args.preset:
-                    try:
-                        preset = parse_preset(args.preset, msi_presets)
-                    except UnknownPresetError:
-                        print("Preset %s not found for model %s. Use --list-presets for available options" % (args.preset, msi_model))
-                        sys.exit(1)
-
                     kb.set_preset(preset)
                     kb.refresh()
-
-                # If user has requested to load a config file
                 elif args.config:
-                    try:
-                        colors_map, warnings = load_config(args.config, msi_keymap)
-                    except ConfigError as e:
-                        print("Error reading config file : %s" % str(e))
-                        sys.exit(1)
-
                     for w in warnings:
                         print("Warning :", w)
-
                     kb.set_colors(colors_map)
                     kb.refresh()
-
-                # If user has requested to display a steady color
                 elif args.steady:
-                    try:
-                        colors_map, warnings = load_steady(args.steady, msi_keymap)
-                    except ConfigError as e:
-                        print("Error preparing steady color : %s" % str(e))
-                        sys.exit(1)
                     kb.set_colors(colors_map)
                     kb.refresh()
-
-                # If user has not requested anything
-                else:
-                    print("Nothing to do ! Please specify a preset, steady, or a config file.")
             finally:
                 kb.close()
 

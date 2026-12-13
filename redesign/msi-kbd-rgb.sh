@@ -30,10 +30,13 @@ set -u
 idVendor="1038"
 idProduct="113a"
 model="GS75"                                # GS76 Stealth uses the GS75 keymap
-conf="/etc/msi-kbd-rgb.conf"
-disabled="/etc/msi-kbd-rgb.disabled"        # kill switch: present = zero HID writes
-claim="/run/msi-kbd-rgb.claimed"            # tmpfs: auto-clears each boot
-settle="${MSI_KBD_SETTLE:-5}"               # seconds for the controller to become write-ready
+conf="${MSI_KBD_CONF:-/etc/msi-kbd-rgb.conf}"
+disabled="${MSI_KBD_DISABLED:-/etc/msi-kbd-rgb.disabled}"  # kill switch: present = zero HID writes
+claim="${MSI_KBD_CLAIM:-/run/msi-kbd-rgb.claimed}"         # tmpfs: auto-clears each boot
+failed="${MSI_KBD_FAILED:-/run/msi-kbd-rgb.failed}"        # tmpfs: one-strike failure latch across resume
+sysfs_usb="${MSI_KBD_SYSFS_USB:-/sys/bus/usb/devices}"
+tool="${MSI_PERKEYRGB_BIN:-/usr/bin/msi-perkeyrgb}"
+settle="${MSI_KBD_SETTLE:-5}"                              # seconds for the controller to become write-ready
 
 # Kill switch, checked before the claim and before any device access, so boot
 # (udev) and resume (system-sleep hook) both stay hands-off while it exists.
@@ -42,21 +45,24 @@ if [ -e "$disabled" ]; then
     exit 0
 fi
 
-# Desired color: 6 hex digits from the conf file, else default lavender.
+# One-strike latch: if an earlier attempt in this boot failed, never retry
+# (even across suspend/resume) until a fresh boot/EC reset clears tmpfs.
+if [ -e "$failed" ]; then
+    echo "msi-kbd-rgb: prior HID failure latched at $failed; staying hands-off" >&2
+    exit 0
+fi
+
+# Desired color: 6 hex digits from non-comment lines in the conf file, else default lavender.
 color="cba6f7"
 if [ -r "$conf" ]; then
-    c="$(grep -oiE '[0-9a-f]{6}' "$conf" | head -n1)"
+    c="$(sed 's/#.*//' "$conf" | grep -oiE '\b[0-9a-f]{6}\b' | head -n1 | tr '[:upper:]' '[:lower:]')"
     [ -n "$c" ] && color="$c"
 fi
 
-# Atomic single-claim per boot. mkdir is atomic, so exactly one invocation wins
-# even when the device's several hidraw interfaces fire the rule near-together.
-# This is also the brick guard: exactly one programming transaction per boot.
-mkdir "$claim" 2>/dev/null || exit 0
-
-# Locate the USB port (e.g. 3-12) for the keyboard.
+# Locate the USB port (e.g. 3-12) BEFORE claiming the boot slot so an early
+# invocation prior to enumeration does not burn the one-shot claim.
 port=""
-for d in /sys/bus/usb/devices/*/; do
+for d in "$sysfs_usb"/*/; do
     [ -r "${d}idVendor" ] && [ -r "${d}idProduct" ] || continue
     if [ "$(cat "${d}idVendor")" = "$idVendor" ] && [ "$(cat "${d}idProduct")" = "$idProduct" ]; then
         port="$(basename "$d")"
@@ -68,6 +74,11 @@ if [ -z "$port" ]; then
     exit 0
 fi
 
+# Atomic single-claim per boot. mkdir is atomic, so exactly one invocation wins
+# even when the device's several hidraw interfaces fire the rule near-together.
+# This is also the brick guard: exactly one programming transaction per boot.
+mkdir "$claim" 2>/dev/null || exit 0
+
 # Settle (NOT write-retries) is what wins the enumeration race: the device can
 # be enumerated but not yet ready for feature reports right after `add`.
 sleep "$settle"
@@ -76,7 +87,8 @@ sleep "$settle"
 # risks the hard wedge (Battery Reset Hole recovery), and a post-failure exit 0
 # from msi-perkeyrgb has been observed with the lights still dark, so a retry
 # can't even be trusted when it claims success.
-if ! /usr/bin/msi-perkeyrgb --model "$model" --id "${idVendor}:${idProduct}" -s "$color"; then
+if ! "$tool" --model "$model" --id "${idVendor}:${idProduct}" -s "$color"; then
+    : > "$failed" 2>/dev/null || true
     echo "msi-kbd-rgb: HID write failed; leaving keyboard dark — controller suspect (one-strike brick guard)" >&2
     echo "msi-kbd-rgb: if lights stay dark after an EC reset + reboot, see GOTCHAS 'Repeated failed HID writes'" >&2
     exit 75

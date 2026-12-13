@@ -14,7 +14,7 @@ class ConfigError(Exception):
     pass
 
 
-class ConfigParseError(Exception):
+class ConfigParseError(ConfigError):
     pass
 
 
@@ -29,11 +29,9 @@ class UnknownModelError(Exception):
 def load_config(config_path, msi_keymap):
     try:
         if config_path == '-':
-            f = sys.stdin
-        else:
-            f = open(config_path, "r")
-        config_map = parse_config(f, msi_keymap)
-        f.close()
+            return parse_config(sys.stdin, msi_keymap)
+        with open(config_path, "r") as f:
+            return parse_config(f, msi_keymap)
     except FileNotFoundError as e:
         raise ConfigError("File %s does not exist" % config_path) from e
     except IOError as e:
@@ -44,8 +42,6 @@ def load_config(config_path, msi_keymap):
         raise e
     except Exception as e:
         raise ConfigError("Unknown error : %s" % str(e)) from e
-    else:
-        return config_map
 
 
 def load_steady(color, msi_keymap):
@@ -70,34 +66,31 @@ def parse_config(f, msi_keymap):
     colors_map = {}
     warnings = []
 
-    for i, line in enumerate(f):
-
-        line = line.replace("\n", "")
-
-        if line.replace(" ", "")[0] == "#":
+    for i, raw_line in enumerate(f):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
             continue
 
-        parameters = list(filter(None, line.split(' ')))
+        parameters = line.split()
 
         if i == 0 and parameters[0] == "model":
             warnings += ["Passing the laptop model in the configuration file is deprecated, use the --model option instead."]
             continue
 
-        # Parsing a keys/color line
-        if len(parameters) == 0:
-            continue
-        elif len(parameters) > 3:
-            raise ConfigParseError("line %d : Invalid number of parameters (expected 3, got %d)" % (i+1, len(parameters)))
-        else:
+        if len(parameters) != 3:
+            raise ConfigParseError(
+                "line %d : Invalid number of parameters (expected 3, got %d)"
+                % (i + 1, len(parameters))
+            )
 
-            try:
-                keycodes = parse_keycodes(msi_keymap, parameters[0])
-                parse_mode(parameters[1])
-                color = parse_color(parameters[2])
-            except LineParseError as e:
-                raise ConfigParseError("line %d : %s" % (i+1, str(e))) from e
-            else:
-                colors_map = update_colors_map(colors_map, keycodes, color)
+        try:
+            keycodes = parse_keycodes(msi_keymap, parameters[0])
+            parse_mode(parameters[1])
+            color = parse_color(parameters[2])
+        except LineParseError as e:
+            raise ConfigParseError("line %d : %s" % (i + 1, str(e))) from e
+        else:
+            colors_map = update_colors_map(colors_map, keycodes, color)
 
     return colors_map, warnings
 
@@ -143,9 +136,9 @@ def parse_mode(mode_parameter):
 
 
 def parse_color(color_parameter):
-
-    if re.fullmatch("^[0-9a-f]{6}$", color_parameter):  # Color in HTML notation
-        color = [int(color_parameter[i:i+2], 16) for i in [0, 2, 4]]
+    normalized = color_parameter.strip().lower()
+    if re.fullmatch("^[0-9a-f]{6}$", normalized):  # Color in HTML notation
+        color = [int(normalized[i:i+2], 16) for i in [0, 2, 4]]
         return color
     else:
         raise LineParseError("%s is not a valid color" % color_parameter)

@@ -45,10 +45,8 @@ class MSI_Keyboard:
 
         for region in REGION_KEYCODES.keys():
 
-            keycodes = REGION_KEYCODES[region]
-            n = len(keycodes)
-            colors_values = [color] * n
-            colors_map = dict(zip(keycodes, colors_values))
+            keycodes = [k for k in REGION_KEYCODES[region] if k != 0]
+            colors_map = {k: color for k in keycodes}
 
             key_colors_packet = make_key_colors_packet(region, colors_map)
             self._hid_keyboard.send_feature_report(key_colors_packet)
@@ -57,15 +55,11 @@ class MSI_Keyboard:
 
         for region in REGION_KEYCODES.keys():
 
-            keycodes = REGION_KEYCODES[region]
-            n = len(keycodes)
-            colors_values = []
-            for _ in range(n):
-                r = random.randint(0, 255)
-                g = random.randint(0, 255)
-                b = random.randint(0, 255)
-                colors_values.append([r, g, b])
-            colors_map = dict(zip(keycodes, colors_values))
+            keycodes = [k for k in REGION_KEYCODES[region] if k != 0]
+            colors_map = {
+                k: [random.randint(0, 255), random.randint(0, 255), random.randint(0, 255)]
+                for k in keycodes
+            }
 
             key_colors_packet = make_key_colors_packet(region, colors_map)
             self._hid_keyboard.send_feature_report(key_colors_packet)
