@@ -46,13 +46,17 @@ Two root problems:
 - **Race fix** — trigger on **hidraw `add`** (node present = device ready) + a
   5s settle, instead of raw USB `add`. The settle, not retries, wins the race.
 - **One-strike brick guard** (2026-07-13, supersedes the original 3-attempt
-  retry) — exactly **one programming attempt** per boot: an **atomic per-boot claim**
-  (`mkdir /run/msi-kbd-rgb.claimed`) dedupes the multiple hidraw-interface udev
-  triggers, and any `HIDSendError` aborts immediately. Rationale: every hard
-  wedge on record was preceded by fail→retry sequences, and `msi-perkeyrgb`
-  exit 0 after a prior failure was observed with the lights still dark (EC
-  ACKs without applying). On failure it leaves the keyboard **dark
-  (recoverable)**, never bricked.
+  retry; hardened 2026-12-12) — exactly **one programming attempt** per boot:
+  an **atomic per-boot claim** (`mkdir /run/msi-kbd-rgb.claimed`) dedupes the
+  multiple hidraw-interface udev triggers, and any `HIDSendError` (exit 75)
+  writes `/run/msi-kbd-rgb.failed` and aborts immediately so neither subsequent
+  triggers nor suspend/resume (`reinit-msi-steelseries-keyboard.sh`, which now
+  honors both `/etc/msi-kbd-rgb.disabled` and `/run/msi-kbd-rgb.failed` and
+  serializes through `msi-kbd-rgb.service`) can retry a failed boot. Rationale:
+  every hard wedge on record was preceded by fail→retry sequences, and
+  `msi-perkeyrgb` exit 0 after a prior failure was observed with the lights
+  still dark (EC ACKs without applying). On failure it leaves the keyboard
+  **dark (recoverable)**, never bricked.
 - **Color in one place** — `/etc/msi-kbd-rgb.conf` (default `cba6f7`).
 - **Deterministic HID cleanup** (2026-07-19) — the client explicitly closes its
   libusb HID handle on success and failure, so interface 0 is reattached instead
